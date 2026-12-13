@@ -54,14 +54,14 @@ public class Watch extends AccessibilityService{
  static long until(Context c){return c.getSharedPreferences("p",0).getLong("u",0);}
  static void pause(Context c,long min){long u=min<0?Long.MAX_VALUE:min==0?0:System.currentTimeMillis()+min*60000;c.getSharedPreferences("p",0).edit().putLong("u",u).apply();}
  static boolean paused(Context c){return System.currentTimeMillis()<until(c);}
- private final Runnable tick=new Runnable(){public void run(){boolean p=paused(Watch.this);b.setText(p?"⏸":"👁");b.getBackground().setTint(p?0xff64748b:0xff10b981);h.postDelayed(this,1000);}};
+ private final Runnable tick=new Runnable(){public void run(){boolean p=paused(Watch.this);b.setText(p?"⏸":"👁");((android.graphics.drawable.GradientDrawable)b.getBackground()).setColor(p?0xaa475569:0xbb10b981);h.postDelayed(this,1000);}};
  protected void onServiceConnected(){
   if(box!=null)return;
   box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-  b=new Button(this);b.setBackgroundResource(android.R.drawable.btn_default);
+  b=new Button(this);android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setShape(1);g.setStroke(3,0x88ffffff);b.setBackground(g);b.setTextColor(-1);
   menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setVisibility(View.GONE);
   item("۱۵ دقیقه نبین",15);item("۱ ساعت نبین",60);item("تا خودم بگم",-1);item("ادامه بده",0);
-  box.addView(b,150,150);box.addView(menu);
+  box.addView(b,130,130);box.addView(menu);
   b.setOnClickListener(v->menu.setVisibility(menu.getVisibility()==View.GONE?View.VISIBLE:View.GONE));
   WindowManager.LayoutParams l=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
   l.gravity=Gravity.END|Gravity.CENTER_VERTICAL;((WindowManager)getSystemService(WINDOW_SERVICE)).addView(box,l);
@@ -70,7 +70,7 @@ public class Watch extends AccessibilityService{
   NotificationManager n=getSystemService(NotificationManager.class);n.createNotificationChannel(new NotificationChannel("w","حافظه",NotificationManager.IMPORTANCE_LOW));
   n.notify(1,new Notification.Builder(this,"w").setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("حافظه دوم گوشی شما را نگاه می‌کند").setContentText("برای توقف، دکمه شناور را بزنید").setOngoing(true).setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE)).build());
  }
- private void item(String s,long m){Button x=new Button(this);x.setText(s);x.setOnClickListener(v->{pause(this,m);menu.setVisibility(View.GONE);});menu.addView(x);}
+ private void item(String s,long m){Button x=new Button(this);x.setText(s);x.setAllCaps(false);x.setTextColor(-1);android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(0xee0f2a22);g.setCornerRadius(50);g.setStroke(2,0x55ffffff);x.setBackground(g);x.setOnClickListener(v->{pause(this,m);menu.setVisibility(View.GONE);});menu.addView(x);}
  public void onAccessibilityEvent(AccessibilityEvent e){
   if(paused(this)||e.getPackageName()==null||e.isPassword())return;
   String p=e.getPackageName().toString();if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED&&!p.equals(pkg)){pkg=p;if(!skip(p))Db.get(this).move(p,0,0);}
