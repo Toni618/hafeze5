@@ -1,0 +1,96 @@
+package ir.hafeze.memory;
+import android.accessibilityservice.AccessibilityService;import android.app.*;import android.content.*;
+import android.graphics.*;import android.os.*;import android.view.*;import android.view.accessibility.*;import android.widget.*;
+public class Watch extends AccessibilityService{
+ private final java.util.concurrent.ExecutorService ex=java.util.concurrent.Executors.newSingleThreadExecutor();
+ private com.googlecode.tesseract.android.TessBaseAPI tess;private volatile boolean busy;private String pkg="",seen="";
+ private boolean skip(String p){return p.isEmpty()||p.equals(getPackageName())||p.equals("com.android.systemui")||p.toLowerCase().matches(".*(bank|wallet|pay|password|authenticator|keyboard|inputmethod).*");}
+ private final Runnable shot=new Runnable(){public void run(){h.postDelayed(this,6000);capture();}};
+ private void capture(){
+  if(Build.VERSION.SDK_INT<30||busy||paused(this)||!getSystemService(PowerManager.class).isInteractive()||getSystemService(KeyguardManager.class).isKeyguardLocked())return;
+  AccessibilityNodeInfo r=getRootInActiveWindow();
+  final String p=r!=null?String.valueOf(r.getPackageName()):pkg;
+  if(skip(p)||(r!=null&&!walk(r,new StringBuilder(),new int[]{0})))return;
+  Db.get(this).move(p,0,0);busy=true;
+  takeScreenshot(Display.DEFAULT_DISPLAY,ex,new TakeScreenshotCallback(){
+   public void onSuccess(ScreenshotResult res){try{
+     Bitmap hw=Bitmap.wrapHardwareBuffer(res.getHardwareBuffer(),res.getColorSpace());
+     Bitmap full=hw.copy(Bitmap.Config.ARGB_8888,false);res.getHardwareBuffer().close();
+     Bitmap small=Bitmap.createScaledBitmap(full,24,48,true);int[]px=new int[24*48];small.getPixels(px,0,24,0,0,24,48);
+     String sig=p+java.util.Arrays.hashCode(px);if(sig.equals(seen))return;seen=sig;
+     see(p,full);
+     if(tess==null)tess=load();
+     tess.setImage(clean(full,px));
+     String s=tess.getUTF8Text();if(s!=null&&tess.meanConfidence()>=40&&!paused(Watch.this))Db.get(Watch.this).add(p,"تصویر",s);
+    }catch(Exception e){android.util.Log.e("hafeze","ocr",e);}finally{busy=false;}}
+   public void onFailure(int c){busy=false;}
+  });
+ }
+ private void see(String p,Bitmap b){try{
+  StringBuilder s=new StringBuilder();
+  String[][]fa={{"Car","ماشین"},{"Food","غذا"},{"Cat","گربه"},{"Dog","سگ"},{"Person","آدم"},{"Flower","گل"},{"Sky","آسمان"},{"Building","ساختمان"},{"Plant","گیاه"},{"Vehicle","وسیله نقلیه"},{"Mountain","کوه"},{"Beach","ساحل"},{"Bird","پرنده"},{"Baby","نوزاد"},{"Smile","لبخند"}};
+  for(com.google.mlkit.vision.label.ImageLabel l:com.google.android.gms.tasks.Tasks.await(com.google.mlkit.vision.label.ImageLabeling.getClient(com.google.mlkit.vision.label.defaults.ImageLabelerOptions.DEFAULT_OPTIONS).process(com.google.mlkit.vision.common.InputImage.fromBitmap(b,0)))){
+   if(l.getConfidence()<.7f)continue;s.append(l.getText()).append(' ');for(String[]f:fa)if(f[0].equals(l.getText()))s.append(f[1]).append(' ');}
+  if(s.length()>0)Db.get(this).add(p,"شیء","در تصویر: "+s);
+ }catch(Exception e){android.util.Log.e("hafeze","label",e);}}
+ private Bitmap clean(Bitmap f,int[]px){
+  long sum=0;for(int c:px)sum+=(Color.red(c)+Color.green(c)+Color.blue(c))/3;
+  int wd=Math.min(f.getWidth(),1440);Bitmap src=Bitmap.createScaledBitmap(f,wd,wd*f.getHeight()/f.getWidth(),true);
+  Bitmap out=Bitmap.createBitmap(src.getWidth(),src.getHeight(),Bitmap.Config.ARGB_8888);
+  ColorMatrix m=new ColorMatrix();m.setSaturation(0);
+  if(sum/px.length<110)m.postConcat(new ColorMatrix(new float[]{-1,0,0,0,255, 0,-1,0,0,255, 0,0,-1,0,255, 0,0,0,1,0}));
+  Paint p=new Paint(2);p.setColorFilter(new ColorMatrixColorFilter(m));new Canvas(out).drawBitmap(src,0,0,p);return out;
+ }
+ private com.googlecode.tesseract.android.TessBaseAPI load()throws Exception{
+  java.io.File d=new java.io.File(getFilesDir(),"tessdata");d.mkdirs();
+  for(String n:new String[]{"fas.traineddata","eng.traineddata"})
+   try(java.io.InputStream in=getAssets().open("tessdata/"+n)){java.nio.file.Files.copy(in,new java.io.File(d,n).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+  com.googlecode.tesseract.android.TessBaseAPI t=new com.googlecode.tesseract.android.TessBaseAPI();
+  if(!t.init(getFilesDir().getPath(),"fas+eng"))throw new Exception("tess init");
+  t.setPageSegMode(com.googlecode.tesseract.android.TessBaseAPI.PageSegMode.PSM_AUTO);
+  return t;
+ }
+ private long last;private LinearLayout box,menu;private Button b;private final Handler h=new Handler(Looper.getMainLooper());
+ static long until(Context c){return c.getSharedPreferences("p",0).getLong("u",0);}
+ static void pause(Context c,long min){long u=min<0?Long.MAX_VALUE:min==0?0:System.currentTimeMillis()+min*60000;c.getSharedPreferences("p",0).edit().putLong("u",u).apply();}
+ static boolean paused(Context c){return System.currentTimeMillis()<until(c);}
+ private final Runnable tick=new Runnable(){public void run(){boolean p=paused(Watch.this);b.setText(p?"⏸":"👁");b.getBackground().setTint(p?0xff64748b:0xff10b981);h.postDelayed(this,1000);}};
+ protected void onServiceConnected(){
+  if(box!=null)return;
+  box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+  b=new Button(this);b.setBackgroundResource(android.R.drawable.btn_default);
+  menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setVisibility(View.GONE);
+  item("۱۵ دقیقه نبین",15);item("۱ ساعت نبین",60);item("تا خودم بگم",-1);item("ادامه بده",0);
+  box.addView(b,150,150);box.addView(menu);
+  b.setOnClickListener(v->menu.setVisibility(menu.getVisibility()==View.GONE?View.VISIBLE:View.GONE));
+  WindowManager.LayoutParams l=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+  l.gravity=Gravity.END|Gravity.CENTER_VERTICAL;((WindowManager)getSystemService(WINDOW_SERVICE)).addView(box,l);
+  h.post(tick);h.post(shot);
+  android.animation.ObjectAnimator an=android.animation.ObjectAnimator.ofFloat(b,"alpha",1f,.55f);an.setDuration(1400);an.setRepeatCount(-1);an.setRepeatMode(2);an.start();
+  NotificationManager n=getSystemService(NotificationManager.class);n.createNotificationChannel(new NotificationChannel("w","حافظه",NotificationManager.IMPORTANCE_LOW));
+  n.notify(1,new Notification.Builder(this,"w").setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("حافظه دوم گوشی شما را نگاه می‌کند").setContentText("برای توقف، دکمه شناور را بزنید").setOngoing(true).setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE)).build());
+ }
+ private void item(String s,long m){Button x=new Button(this);x.setText(s);x.setOnClickListener(v->{pause(this,m);menu.setVisibility(View.GONE);});menu.addView(x);}
+ public void onAccessibilityEvent(AccessibilityEvent e){
+  if(paused(this)||e.getPackageName()==null||e.isPassword())return;
+  String p=e.getPackageName().toString();if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED&&!p.equals(pkg)){pkg=p;if(!skip(p))Db.get(this).move(p,0,0);}
+  if(skip(p))return;
+  if(e.getEventType()==AccessibilityEvent.TYPE_VIEW_CLICKED)Db.get(this).move(p,1,0);
+  if(e.getEventType()==AccessibilityEvent.TYPE_VIEW_SCROLLED)Db.get(this).move(p,0,1);
+  if(e.getEventType()==AccessibilityEvent.TYPE_VIEW_CLICKED){
+   AccessibilityNodeInfo s=e.getSource();
+   if(s!=null&&!s.isEditable()&&!e.getText().isEmpty())Db.get(this).add(p,"لمس",String.join(" ",e.getText()));return;}
+  long now=SystemClock.uptimeMillis();if(now-last<1500)return;last=now;
+  AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||!p.contentEquals(String.valueOf(root.getPackageName())))return;
+  StringBuilder s=new StringBuilder();if(walk(root,s,new int[]{0}))Db.get(this).add(p,"صفحه",s.toString());
+ }
+ private boolean walk(AccessibilityNodeInfo n,StringBuilder s,int[]c){
+  if(n==null||++c[0]>1200)return true;
+  if(n.isPassword())return false;
+  if(n.isVisibleToUser()&&!n.isEditable()){CharSequence t=n.getText()!=null?n.getText():n.getContentDescription();if(t!=null&&t.length()>1&&s.length()<2000)s.append(t).append(" · ");}
+  for(int i=0;i<n.getChildCount();i++)if(!walk(n.getChild(i),s,c))return false;
+  return true;
+ }
+ public void onInterrupt(){}
+ public void onDestroy(){h.removeCallbacks(tick);h.removeCallbacks(shot);ex.shutdown();if(box!=null)((WindowManager)getSystemService(WINDOW_SERVICE)).removeView(box);getSystemService(NotificationManager.class).cancel(1);super.onDestroy();}
+}

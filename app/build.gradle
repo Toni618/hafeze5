@@ -1,0 +1,9 @@
+plugins{id 'com.android.application'}
+android{
+ namespace 'ir.hafeze.memory'
+ compileSdk 34
+ defaultConfig{applicationId 'ir.hafeze.memory';minSdk 26;targetSdk 34;versionCode 5;versionName '5.0';ndk{abiFilters 'arm64-v8a','armeabi-v7a'}}
+ signingConfigs{own{storeFile file('key.p12');storeType 'pkcs12';storePassword 'hafeze123';keyAlias 'k';keyPassword 'hafeze123'}}
+ buildTypes{debug{signingConfig signingConfigs.own}}
+}
+dependencies{implementation 'cz.adaptech.tesseract4android:tesseract4android:4.7.0';implementation 'com.google.mlkit:image-labeling:17.0.9';implementation 'net.java.dev.jna:jna:5.13.0@aar';implementation 'com.alphacephei:vosk-android:0.3.47@aar'}
