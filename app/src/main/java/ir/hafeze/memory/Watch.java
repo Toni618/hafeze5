@@ -61,10 +61,20 @@ public class Watch extends AccessibilityService{
   b=new Button(this);android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setShape(1);g.setStroke(3,0x88ffffff);b.setBackground(g);b.setTextColor(-1);
   menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setVisibility(View.GONE);
   item("۱۵ دقیقه نبین",15);item("۱ ساعت نبین",60);item("تا خودم بگم",-1);item("ادامه بده",0);
-  box.addView(b,130,130);box.addView(menu);
+  int z=(int)(34*getResources().getDisplayMetrics().density);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);b.setTextSize(12);box.addView(b,z,z);box.addView(menu);
   b.setOnClickListener(v->menu.setVisibility(menu.getVisibility()==View.GONE?View.VISIBLE:View.GONE));
   WindowManager.LayoutParams l=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
-  l.gravity=Gravity.END|Gravity.CENTER_VERTICAL;((WindowManager)getSystemService(WINDOW_SERVICE)).addView(box,l);
+  l.gravity=Gravity.TOP|Gravity.LEFT;
+  final SharedPreferences sp=getSharedPreferences("p",0);l.x=sp.getInt("x",0);l.y=sp.getInt("y",getResources().getDisplayMetrics().heightPixels/3);
+  final WindowManager wm=(WindowManager)getSystemService(WINDOW_SERVICE);wm.addView(box,l);
+  final int slop=android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+  b.setOnTouchListener(new View.OnTouchListener(){float dx,dy;int sx,sy;boolean moved;
+   public boolean onTouch(View v,MotionEvent e){
+    if(e.getAction()==MotionEvent.ACTION_DOWN){dx=e.getRawX();dy=e.getRawY();sx=l.x;sy=l.y;moved=false;}
+    else if(e.getAction()==MotionEvent.ACTION_MOVE){float mx=e.getRawX()-dx,my=e.getRawY()-dy;
+     if(moved||Math.hypot(mx,my)>slop){moved=true;l.x=sx+(int)mx;l.y=sy+(int)my;wm.updateViewLayout(box,l);}}
+    else if(e.getAction()==MotionEvent.ACTION_UP){if(moved)sp.edit().putInt("x",l.x).putInt("y",l.y).apply();else v.performClick();}
+    return true;}});
   h.post(tick);h.post(shot);
   android.animation.ObjectAnimator an=android.animation.ObjectAnimator.ofFloat(b,"alpha",1f,.55f);an.setDuration(1400);an.setRepeatCount(-1);an.setRepeatMode(2);an.start();
   NotificationManager n=getSystemService(NotificationManager.class);n.createNotificationChannel(new NotificationChannel("w","حافظه",NotificationManager.IMPORTANCE_LOW));
