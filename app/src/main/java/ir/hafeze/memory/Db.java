@@ -3,7 +3,7 @@ import android.content.*;import android.database.Cursor;import android.database.
 import java.text.SimpleDateFormat;import java.util.*;
 class Db extends SQLiteOpenHelper{
  private static Db i;static synchronized Db get(Context c){if(i==null)i=new Db(c.getApplicationContext());return i;}
- private Db(Context c){super(c,"mem.db",null,3);pm=c.getPackageManager();}
+ private Db(Context c){super(c,"mem.db",null,4);pm=c.getPackageManager();}
  private final android.content.pm.PackageManager pm;
  String app(String p){if(p==null||p.contains(" ")||!p.contains("."))return p;try{return pm.getApplicationLabel(pm.getApplicationInfo(p,0)).toString();}catch(Exception e){return p.substring(p.lastIndexOf('.')+1);}}
  static String snip(String t,List<String>keys){
@@ -27,7 +27,7 @@ class Db extends SQLiteOpenHelper{
   return l;
  }
  public void onCreate(SQLiteDatabase d){moves(d);d.execSQL("CREATE TABLE m(day TEXT,t INTEGER,app TEXT,kind TEXT,txt TEXT,n INTEGER DEFAULT 1,UNIQUE(day,app,kind,txt))");d.execSQL("CREATE INDEX mt ON m(t)");}
- public void onUpgrade(SQLiteDatabase d,int a,int b){moves(d);}
+ public void onUpgrade(SQLiteDatabase d,int a,int b){d.execSQL("DROP TABLE IF EXISTS f");moves(d);}
  private void moves(SQLiteDatabase d){d.execSQL("CREATE TABLE IF NOT EXISTS f(path TEXT PRIMARY KEY,name TEXT,txt TEXT,mod INTEGER)");d.execSQL("CREATE TABLE IF NOT EXISTS a(min INTEGER,app TEXT,tap INTEGER DEFAULT 0,sc INTEGER DEFAULT 0,PRIMARY KEY(min,app))");}
  void move(String app,int tap,int sc){
   long m=System.currentTimeMillis()/60000;SQLiteDatabase d=getWritableDatabase();
@@ -113,9 +113,29 @@ class Db extends SQLiteOpenHelper{
     return (before?"قبل":"بعد")+" از «"+k+"» در "+date(t)+":\n"+rows("SELECT app,txt FROM m WHERE t>? AND t<? ORDER BY t "+(before?"DESC":"ASC")+" LIMIT 8",""+(before?t-600000:t),""+(before?t:t+600000));}}
   return null;
  }
+ String links(String q){
+  if(!q.matches(".*(لینک|url|سایت|یوتیوب|ویدیو|ویدئو).*"))return null;
+  String stop=" لینک لینکش url سایت یوتیوب ویدیو ویدیویی ویدئو که رو را بده آدرس آدرسش دیدم بود اون این درباره مورد من توی در از امروز دیروز پیش روز هفته ماه ";
+  List<String>a=new ArrayList<>(),like=new ArrayList<>();
+  for(String k:q.split("\\s+"))if(k.length()>1&&!stop.contains(" "+k+" ")&&!k.matches("\\d+")){like.add("txt LIKE ?");a.add("%"+k+"%");}
+  long[]t=range(q,1);
+  String cond=(q.contains("یوتیوب")?"app LIKE '%youtube%' OR txt LIKE '%youtu%'":"kind='لینک'");
+  cond="("+cond+")"+(like.isEmpty()?"":" AND ("+String.join(" OR ",like)+")")+(t==null?"":" AND t BETWEEN "+t[0]+" AND "+t[1]);
+  StringBuilder r=new StringBuilder();
+  try(Cursor c=getReadableDatabase().rawQuery("SELECT app,kind,txt,t FROM m WHERE "+cond+" ORDER BY kind='لینک' DESC,t DESC LIMIT 4",a.toArray(new String[0]))){
+   while(c.moveToNext()){
+    String x=c.getString(2),title=snip(x,a);
+    boolean link=c.getString(1).equals("لینک")||x.startsWith("http");
+    r.append("📍 ").append(app(c.getString(0))).append("  ·  ").append(when(c.getLong(3))).append("\n");
+    if(link){String[]p=x.split(" \\| ",2);r.append(p.length>1?snip(p[1],new ArrayList<String>())+"\n":"").append("🔗 ").append(p[0].split("\\s")[0]);}
+    else r.append(title).append("\n(جستجوی همین عنوان)\n🔗 https://www.youtube.com/results?search_query=").append(android.net.Uri.encode(title.replace("…","")));
+    r.append("\n\n");}}
+  return r.length()==0?null:r.toString().trim();
+ }
  String files(String q){
-  if(!q.matches(".*(فایل|سند|جزوه|pdf|پی دی اف|مدرک).*"))return null;
-  String stop=" فایل فایلی سند مدرک جزوه pdf پی دی اف کجاست کجا آدرس محتوا محتوای محتواش متن متنش رو را من اون این کو بده بگو نشون نشان بدون هست کدوم درباره مربوط به از در که و ";
+  if(!q.matches(".*(فایل|سند|جزوه|pdf|پی دی اف|مدرک|عکس|تصویر|فیلم|ویدیو|ویدئو).*"))return null;
+  String type=q.matches(".*(عکس|تصویر).*")?"(name LIKE '%.jpg' OR name LIKE '%.jpeg' OR name LIKE '%.png' OR name LIKE '%.webp')":q.matches(".*(فیلم|ویدیو|ویدئو).*")?"(name LIKE '%.mp4' OR name LIKE '%.mkv')":"1";
+  String stop=" عکس عکسی تصویر تصویری فیلم فیلمی ویدیو ویدیویی ویدئو که توش داخلش بود آخرین پیدا کن فایل فایلی سند مدرک جزوه pdf پی دی اف کجاست کجا آدرس محتوا محتوای محتواش متن متنش رو را من اون این کو بده بگو نشون نشان بدون هست کدوم درباره مربوط به از در که و ";
   String[][]syn={{"رزومه","resume","cv"},{"ریاضی","math"},{"فیزیک","physics"},{"قرارداد","contract"},{"شیمی","chemistry"},{"زبان","english"}};
   StringBuilder score=new StringBuilder("0");List<String>a=new ArrayList<>();
   for(String k:q.split("\\s+")){if(k.length()<2||stop.contains(" "+k+" "))continue;
@@ -123,7 +143,7 @@ class Db extends SQLiteOpenHelper{
    for(String w:ws){score.append("+3*(name LIKE ?)+(txt LIKE ?)");a.add("%"+w+"%");a.add("%"+w+"%");}}
   boolean full=q.contains("محتوا")||q.contains("متن");
   StringBuilder r=new StringBuilder();
-  try(Cursor c=getReadableDatabase().rawQuery("SELECT path,name,txt,mod,("+score+") s FROM f "+(a.isEmpty()?"":"WHERE s>0 ")+"ORDER BY s DESC,mod DESC LIMIT "+(full?1:3),a.toArray(new String[0]))){
+  try(Cursor c=getReadableDatabase().rawQuery("SELECT path,name,txt,mod,("+score+") s FROM f WHERE "+type+(a.isEmpty()?"":" AND s>0")+" ORDER BY s DESC,mod DESC LIMIT "+(full?1:3),a.toArray(new String[0]))){
    while(c.moveToNext()){String t=c.getString(2);
     r.append("📄 ").append(c.getString(1)).append("\n").append(when(c.getLong(3))).append("\n📁 ").append(c.getString(0)).append("\n");
     if(t.length()>0){int n=full?1500:120;r.append(t.length()>n?t.substring(0,n)+"…":t).append("\n");}r.append("\n");}}
@@ -133,6 +153,7 @@ class Db extends SQLiteOpenHelper{
   q=norm(q).replace("؟","").toLowerCase();
   for(int i=0;i<10;i++)q=q.replace((char)('۰'+i),(char)('0'+i));
   if(q.startsWith("یادت باشه")){add("خودم","یادداشت",q.substring(10));return "به خاطر سپردم ✅";}
+  String lr=links(q);if(lr!=null)return lr;
   String fr=files(q);if(fr!=null)return fr;
   String rr=reason(q);if(rr!=null)return rr;
   StringBuilder w=new StringBuilder("1");List<String>a=new ArrayList<>();

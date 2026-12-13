@@ -32,6 +32,22 @@ class Scan{
     for(int i=0;i<Math.min(3,p.getPageCount());i++)try(PdfRenderer.Page g=p.openPage(i)){
      Bitmap b=Bitmap.createBitmap(1240,1240*g.getHeight()/g.getWidth(),Bitmap.Config.ARGB_8888);b.eraseColor(-1);g.render(b,null,null,1);t.setImage(b);s.append(t.getUTF8Text()).append(' ');}}
    return s.toString();}
+  if(name.matches(".*\\.(jpg|jpeg|png|webp)")){
+   BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.getPath(),o);
+   o.inSampleSize=Math.max(1,Math.max(o.outWidth,o.outHeight)/1200);o.inJustDecodeBounds=false;
+   Bitmap b=BitmapFactory.decodeFile(f.getPath(),o);return b==null?"":see(b,t);}
+  if(name.matches(".*\\.(mp4|mkv)")){android.media.MediaMetadataRetriever m=new android.media.MediaMetadataRetriever();
+   try{m.setDataSource(f.getPath());StringBuilder s=new StringBuilder();long ms=Long.parseLong(m.extractMetadata(9));
+    for(int i=1;i<=3;i++){Bitmap b=m.getFrameAtTime(ms*1000*i/4);if(b!=null)s.append(see(b,t)).append(' ');}return s.toString();}finally{m.release();}}
   return "";
+ }
+ static String see(Bitmap b,com.googlecode.tesseract.android.TessBaseAPI t)throws Exception{
+  String map=" Car:ماشین Vehicle:خودرو Food:غذا Cat:گربه Dog:سگ Person:آدم Selfie:سلفی Smile:لبخند Flower:گل Sky:آسمان Sunset:غروب Beach:ساحل دریا Water:آب دریا Mountain:کوه Forest:جنگل Plant:گیاه Building:ساختمان Bird:پرنده Baby:بچه Paper:کاغذ برگه Poster:پوستر Snow:برف Room:اتاق Car:اتومبیل ";
+  StringBuilder s=new StringBuilder();
+  for(com.google.mlkit.vision.label.ImageLabel l:com.google.android.gms.tasks.Tasks.await(com.google.mlkit.vision.label.ImageLabeling.getClient(com.google.mlkit.vision.label.defaults.ImageLabelerOptions.DEFAULT_OPTIONS).process(com.google.mlkit.vision.common.InputImage.fromBitmap(b,0)))){
+   if(l.getConfidence()<.6f)continue;s.append(l.getText()).append(' ');
+   int i=map.indexOf(" "+l.getText()+":");if(i>=0){String rest=map.substring(i+l.getText().length()+2);int e=rest.indexOf(':');s.append(e<0?rest:rest.substring(0,rest.lastIndexOf(' ',e))).append(' ');}}
+  if(t!=null){t.setImage(b.copy(Bitmap.Config.ARGB_8888,false));String x=t.getUTF8Text();if(t.meanConfidence()>=40)s.append(x);}
+  return s.toString();
  }
 }

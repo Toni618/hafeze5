@@ -82,7 +82,11 @@ public class Watch extends AccessibilityService{
    if(s!=null&&!s.isEditable()&&!e.getText().isEmpty())Db.get(this).add(p,"لمس",String.join(" ",e.getText()));return;}
   long now=SystemClock.uptimeMillis();if(now-last<1500)return;last=now;
   AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||!p.contentEquals(String.valueOf(root.getPackageName())))return;
-  StringBuilder s=new StringBuilder();if(walk(root,s,new int[]{0}))Db.get(this).add(p,"صفحه",s.toString());
+  StringBuilder s=new StringBuilder();if(walk(root,s,new int[]{0})){Db.get(this).add(p,"صفحه",s.toString());
+   for(String id:new String[]{"com.android.chrome:id/url_bar","com.sec.android.app.sbrowser:id/location_bar_edit_text","org.mozilla.firefox:id/mozac_browser_toolbar_url_view"})
+    for(AccessibilityNodeInfo u:root.findAccessibilityNodeInfosByViewId(id)){String url=String.valueOf(u.getText());
+     if(!u.isFocused()&&url.contains(".")&&!url.contains(" ")&&!url.toLowerCase().matches(".*(bank|pay|shaparak|token|password).*"))
+      Db.get(this).add(p,"لینک",(url.startsWith("http")?url:"https://"+url)+" | "+(s.length()>150?s.substring(0,150):s));}}
  }
  private boolean walk(AccessibilityNodeInfo n,StringBuilder s,int[]c){
   if(n==null||++c[0]>1200)return true;

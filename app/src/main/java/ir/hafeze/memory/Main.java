@@ -19,12 +19,12 @@ public class Main extends Activity{
   root.addView(inputRow);
   nav=new LinearLayout(this);nav.setBackground(glass(32));nav.setPadding(dp(6),dp(6),dp(6),dp(6));
   LinearLayout.LayoutParams n=new LinearLayout.LayoutParams(-1,-2);n.setMargins(dp(16),dp(10),dp(16),dp(14));root.addView(nav,n);
-  setContentView(root);show(0);
+  setContentView(root);show(0);shared();
   if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
  }
  private GradientDrawable grad(int a,int b){return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{a,b});}
  private GradientDrawable glow(int c,float x,float y){GradientDrawable g=new GradientDrawable();g.setGradientType(1);g.setGradientCenter(x,y);g.setGradientRadius(dp(260));g.setColors(new int[]{c,0});return g;}
- private GradientDrawable glass(int r){GradientDrawable g=grad(0x2bffffff,0x0dffffff);g.setCornerRadius(dp(r));g.setStroke(dp(1),0x33ffffff);return g;}
+ private GradientDrawable glass(int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0x4dffffff,0x14ffffff,0x0affffff,0x26a7f3d0});g.setCornerRadius(dp(r));g.setStroke(dp(1),0x66ffffff);return g;}
  private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
  private TextView label(String s,int z,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(color);t.setLineSpacing(0,1.2f);return t;}
  private TextView title(String s){TextView t=label(s,28,-1);t.setTypeface(Typeface.DEFAULT_BOLD);t.setPadding(0,0,0,dp(16));page.addView(t);return t;}
@@ -55,8 +55,20 @@ public class Main extends Activity{
    for(String e:new String[]{"دیروز در تلگرام چی دیدم؟","امروز بیشتر کجا بودم؟","کی بردم؟"})row(e,()->{msgs.add(new String[]{"me",e});say(Db.get(this).ask(e));});}
   for(String[]m:msgs){boolean me=m[0].equals("me");TextView t=label(m[1],15,-1);t.setTextIsSelectable(true);t.setPadding(dp(16),dp(12),dp(16),dp(12));
    GradientDrawable g=me?grad(0xff10b981,0xff047857):glass(22);g.setCornerRadius(dp(22));t.setBackground(g);
-   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.gravity=me?Gravity.START:Gravity.END;p.bottomMargin=dp(10);if(me)p.setMarginEnd(dp(50));else p.setMarginStart(dp(30));page.addView(t,p);}
+   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.gravity=me?Gravity.START:Gravity.END;p.bottomMargin=dp(10);if(me)p.setMarginEnd(dp(50));else p.setMarginStart(dp(30));page.addView(t,p);
+   for(String line:m[1].split("\n")){
+    if(line.startsWith("📁 "))row("📂 باز کردن فایل",()->android.media.MediaScannerConnection.scanFile(this,new String[]{line.substring(3).trim()},null,(path,u)->runOnUiThread(()->open(u))));
+    if(line.startsWith("🔗 "))row("▶ باز کردن لینک",()->open(Uri.parse(line.substring(3).trim())));}}
   sv.post(()->sv.fullScroll(130));
+ }
+ private void open(Uri u){
+  try{Intent i=new Intent(Intent.ACTION_VIEW);if("content".equals(u.getScheme()))i.setDataAndType(u,getContentResolver().getType(u));else i.setData(u);
+   startActivity(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception e){Toast.makeText(this,"برنامه‌ای برای باز کردنش پیدا نشد",1).show();}
+ }
+ private void shared(){
+  String s=getIntent().getStringExtra(Intent.EXTRA_TEXT);if(s==null)return;getIntent().removeExtra(Intent.EXTRA_TEXT);
+  int i=s.indexOf("http");Db.get(this).add("اشتراک‌گذاری","لینک",i<0?s:s.substring(i)+" | "+s.substring(0,i));
+  Toast.makeText(this,"در حافظه ذخیره شد",0).show();
  }
  private void reports(){
   title("امروز");Chart h=new Chart(this);card().addView(h,-1,dp(110));h.set(Db.get(this).hours());
