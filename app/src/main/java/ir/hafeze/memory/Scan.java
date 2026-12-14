@@ -18,7 +18,7 @@ class Scan{
    if(f.isDirectory()){walk(db,f,t,n);continue;}
    try(Cursor c=db.getReadableDatabase().rawQuery("SELECT 1 FROM f WHERE path=? AND mod=?",new String[]{f.getPath(),""+f.lastModified()})){if(c.moveToFirst())continue;}
    String s="";try{s=Db.norm(read(f,name.toLowerCase(),t)).replaceAll("([0-9۰-۹][ -]?){12,19}","[عدد حذف شد] ");}catch(Exception e){android.util.Log.e("hafeze","file",e);}
-   ContentValues v=new ContentValues();v.put("path",f.getPath());v.put("name",Db.norm(name));v.put("txt",s.length()>4000?s.substring(0,4000):s);v.put("mod",f.lastModified());
+   ContentValues v=new ContentValues();v.put("path",f.getPath());v.put("name",Db.norm(name));v.put("txt",s.length()>80000?s.substring(0,80000):s);v.put("mod",f.lastModified());
    db.getWritableDatabase().insertWithOnConflict("f",null,v,5);n[0]++;
   }
  }
@@ -29,8 +29,8 @@ class Scan{
     return o.toString("UTF-8").replaceAll("</w:p>","\\n").replaceAll("<[^>]+>","");}}
   if(name.endsWith(".pdf")&&t!=null){StringBuilder s=new StringBuilder();
    try(PdfRenderer p=new PdfRenderer(ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY))){
-    for(int i=0;i<Math.min(3,p.getPageCount());i++)try(PdfRenderer.Page g=p.openPage(i)){
-     Bitmap b=Bitmap.createBitmap(1240,1240*g.getHeight()/g.getWidth(),Bitmap.Config.ARGB_8888);b.eraseColor(-1);g.render(b,null,null,1);t.setImage(b);s.append(t.getUTF8Text()).append(' ');}}
+    for(int i=0;i<Math.min(40,p.getPageCount());i++)try(PdfRenderer.Page g=p.openPage(i)){
+     Bitmap b=Bitmap.createBitmap(1240,1240*g.getHeight()/g.getWidth(),Bitmap.Config.ARGB_8888);b.eraseColor(-1);g.render(b,null,null,1);t.setImage(b);s.append(t.getUTF8Text().replace('§',' ')).append('§');}}
    return s.toString();}
   if(name.matches(".*\\.(jpg|jpeg|png|webp)")){
    BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.getPath(),o);

@@ -57,7 +57,7 @@ public class Watch extends AccessibilityService{
  private final Runnable tick=new Runnable(){public void run(){boolean p=paused(Watch.this);b.setText(p?"⏸":"👁");((android.graphics.drawable.GradientDrawable)b.getBackground()).setColor(p?0xaa475569:0xbb10b981);h.postDelayed(this,1000);}};
  protected void onServiceConnected(){
   if(box!=null)return;
-  box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+  self=this;box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
   b=new Button(this);android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setShape(1);g.setStroke(3,0x88ffffff);b.setBackground(g);b.setTextColor(-1);
   menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setVisibility(View.GONE);
   item("۱۵ دقیقه نبین",15);item("۱ ساعت نبین",60);item("تا خودم بگم",-1);item("ادامه بده",0);
@@ -105,6 +105,35 @@ public class Watch extends AccessibilityService{
   for(int i=0;i<n.getChildCount();i++)if(!walk(n.getChild(i),s,c))return false;
   return true;
  }
+ static Watch self;
+ private String goal,target;private int tries;private boolean searching,typed;
+ void go(String app,String key){h.removeCallbacks(step);target=app;goal=key;tries=0;searching=typed=false;h.postDelayed(step,1500);}
+ private final Runnable step=new Runnable(){public void run(){
+  if(++tries>10){say("خودکار پیدا نشد. در برنامه جستجو کن: "+goal);return;}
+  AccessibilityNodeInfo r=getRootInActiveWindow();
+  if(r!=null&&target.contentEquals(String.valueOf(r.getPackageName()))){
+   for(AccessibilityNodeInfo n:r.findAccessibilityNodeInfosByText(goal))
+    if(!n.isEditable()&&n.isVisibleToUser()&&click(n)){say("🎯 رسیدیم");return;}
+   if(!typed){
+    AccessibilityNodeInfo box=searching?edit(r):null;
+    if(box!=null){Bundle a=new Bundle();a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,goal);typed=box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,a);}
+    else if(!searching)for(String k:new String[]{"Search","جستجو"}){
+     for(AccessibilityNodeInfo n:r.findAccessibilityNodeInfosByText(k))if(!n.isEditable()&&click(n)){searching=true;break;}
+     if(searching)break;}
+   }
+  }
+  h.postDelayed(this,1200);
+ }};
+ private boolean click(AccessibilityNodeInfo n){
+  for(int i=0;n!=null&&i<5;i++,n=n.getParent())if(n.isClickable())return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+  return false;
+ }
+ private AccessibilityNodeInfo edit(AccessibilityNodeInfo n){
+  if(n==null||n.isEditable())return n;
+  for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo e=edit(n.getChild(i));if(e!=null)return e;}
+  return null;
+ }
+ private void say(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  public void onInterrupt(){}
- public void onDestroy(){h.removeCallbacks(tick);h.removeCallbacks(shot);ex.shutdown();if(box!=null)((WindowManager)getSystemService(WINDOW_SERVICE)).removeView(box);getSystemService(NotificationManager.class).cancel(1);super.onDestroy();}
+ public void onDestroy(){self=null;h.removeCallbacks(tick);h.removeCallbacks(shot);ex.shutdown();if(box!=null)((WindowManager)getSystemService(WINDOW_SERVICE)).removeView(box);getSystemService(NotificationManager.class).cancel(1);super.onDestroy();}
 }

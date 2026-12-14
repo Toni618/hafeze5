@@ -3,7 +3,7 @@ import android.content.*;import android.database.Cursor;import android.database.
 import java.text.SimpleDateFormat;import java.util.*;
 class Db extends SQLiteOpenHelper{
  private static Db i;static synchronized Db get(Context c){if(i==null)i=new Db(c.getApplicationContext());return i;}
- private Db(Context c){super(c,"mem.db",null,4);pm=c.getPackageManager();}
+ private Db(Context c){super(c,"mem.db",null,5);pm=c.getPackageManager();}
  private final android.content.pm.PackageManager pm;
  String app(String p){if(p==null||p.contains(" ")||!p.contains("."))return p;try{return pm.getApplicationLabel(pm.getApplicationInfo(p,0)).toString();}catch(Exception e){return p.substring(p.lastIndexOf('.')+1);}}
  static String snip(String t,List<String>keys){
@@ -113,13 +113,24 @@ class Db extends SQLiteOpenHelper{
     return (before?"قبل":"بعد")+" از «"+k+"» در "+date(t)+":\n"+rows("SELECT app,txt FROM m WHERE t>? AND t<? ORDER BY t "+(before?"DESC":"ASC")+" LIMIT 8",""+(before?t-600000:t),""+(before?t:t+600000));}}
   return null;
  }
+ String text(long id){try(Cursor c=getReadableDatabase().rawQuery("SELECT txt FROM m WHERE rowid="+id,null)){return c.moveToFirst()?c.getString(0).replace(" · ","\n"):"";}}
+ String songs(String q){
+  if(!q.matches(".*(آهنگ|اهنگ|موزیک|ترانه).*"))return null;
+  long[]t=range(q,1);
+  String cond="(kind='آهنگ' OR txt LIKE '%original audio%' OR txt LIKE '%♫%' OR txt LIKE '%🎵%')"+(t==null?"":" AND t BETWEEN "+t[0]+" AND "+t[1]);
+  StringBuilder r=new StringBuilder();
+  try(Cursor c=getReadableDatabase().rawQuery("SELECT app,txt,t FROM m WHERE "+cond+" ORDER BY kind='آهنگ' DESC,t DESC LIMIT 4",null)){
+   while(c.moveToNext()){String x=snip(c.getString(1),Arrays.asList());
+    r.append(when(c.getLong(2))).append(" در ").append(app(c.getString(0))).append(":\n🎵 ").append(x).append("\n🔗 https://www.youtube.com/results?search_query=").append(android.net.Uri.encode(x.replaceAll("[^\\p{L}\\p{N} ]"," ").trim())).append("\n\n");}}
+  return r.length()==0?"اسم آهنگی ثبت نکرده‌ام. دسترسی «نام آهنگ‌ها» را در تنظیمات روشن کن.":r.toString().trim();
+ }
  String links(String q){
   if(!q.matches(".*(لینک|url|سایت|یوتیوب|ویدیو|ویدئو).*"))return null;
   String stop=" لینک لینکش url سایت یوتیوب ویدیو ویدیویی ویدئو که رو را بده آدرس آدرسش دیدم بود اون این درباره مورد من توی در از امروز دیروز پیش روز هفته ماه ";
   List<String>a=new ArrayList<>(),like=new ArrayList<>();
   for(String k:q.split("\\s+"))if(k.length()>1&&!stop.contains(" "+k+" ")&&!k.matches("\\d+")){like.add("txt LIKE ?");a.add("%"+k+"%");}
   long[]t=range(q,1);
-  String cond=(q.contains("یوتیوب")?"app LIKE '%youtube%' OR txt LIKE '%youtu%'":"kind='لینک'");
+  String cond=q.contains("یوتیوب")?"app LIKE '%youtube%' OR (kind='لینک' AND txt LIKE '%youtu%')":"app LIKE '%youtube%' OR kind='لینک'";
   cond="("+cond+")"+(like.isEmpty()?"":" AND ("+String.join(" OR ",like)+")")+(t==null?"":" AND t BETWEEN "+t[0]+" AND "+t[1]);
   StringBuilder r=new StringBuilder();
   try(Cursor c=getReadableDatabase().rawQuery("SELECT app,kind,txt,t FROM m WHERE "+cond+" ORDER BY kind='لینک' DESC,t DESC LIMIT 4",a.toArray(new String[0]))){
@@ -128,7 +139,7 @@ class Db extends SQLiteOpenHelper{
     boolean link=c.getString(1).equals("لینک")||x.startsWith("http");
     r.append("📍 ").append(app(c.getString(0))).append("  ·  ").append(when(c.getLong(3))).append("\n");
     if(link){String[]p=x.split(" \\| ",2);r.append(p.length>1?snip(p[1],new ArrayList<String>())+"\n":"").append("🔗 ").append(p[0].split("\\s")[0]);}
-    else r.append(title).append("\n(جستجوی همین عنوان)\n🔗 https://www.youtube.com/results?search_query=").append(android.net.Uri.encode(title.replace("…","")));
+    else r.append("«").append(title).append("»\nلینکش جستجوی همین عنوان است.\n🔗 https://www.youtube.com/results?search_query=").append(android.net.Uri.encode(title.split("،")[0].replaceAll("[^\\p{L}\\p{N} ]"," ").replaceAll(" +"," ").trim()));
     r.append("\n\n");}}
   return r.length()==0?null:r.toString().trim();
  }
@@ -146,13 +157,17 @@ class Db extends SQLiteOpenHelper{
   try(Cursor c=getReadableDatabase().rawQuery("SELECT path,name,txt,mod,("+score+") s FROM f WHERE "+type+(a.isEmpty()?"":" AND s>0")+" ORDER BY s DESC,mod DESC LIMIT "+(full?1:3),a.toArray(new String[0]))){
    while(c.moveToNext()){String t=c.getString(2);
     r.append("📄 ").append(c.getString(1)).append("\n").append(when(c.getLong(3))).append("\n📁 ").append(c.getString(0)).append("\n");
-    if(t.length()>0){int n=full?1500:120;r.append(t.length()>n?t.substring(0,n)+"…":t).append("\n");}r.append("\n");}}
+    if(t.length()>0){
+     int at=-1;for(int i=0;i<a.size();i+=2){String k=a.get(i).replace("%","");at=t.toLowerCase().indexOf(k);if(at>=0)break;}
+     if(at>=0&&c.getString(1).toLowerCase().endsWith(".pdf")){int page=1;for(int i=0;i<at;i++)if(t.charAt(i)=='§')page++;r.append("📑 ").append(page).append("|").append(c.getString(0)).append("\n");}
+     int from=full?Math.max(0,at-200):Math.max(0,at-40),to=Math.min(t.length(),from+(full?1500:140));r.append(t.substring(from,to).replace('§',' ').replace('\n',' ')).append("…\n");}r.append("\n");}}
   return r.length()==0?null:r.toString().trim();
  }
  String ask(String q){
   q=norm(q).replace("؟","").toLowerCase();
   for(int i=0;i<10;i++)q=q.replace((char)('۰'+i),(char)('0'+i));
   if(q.startsWith("یادت باشه")){add("خودم","یادداشت",q.substring(10));return "به خاطر سپردم ✅";}
+  String sr=songs(q);if(sr!=null)return sr;
   String lr=links(q);if(lr!=null)return lr;
   String fr=files(q);if(fr!=null)return fr;
   String rr=reason(q);if(rr!=null)return rr;
@@ -169,13 +184,14 @@ class Db extends SQLiteOpenHelper{
    long[]t=range(q,wide);String cond=w+(t==null?"":" AND t BETWEEN "+t[0]+" AND "+t[1]);
    String score="1";if(!like.isEmpty()){score="("+String.join(")+(",like)+")";}
    List<String>args=new ArrayList<>(a);if(!like.isEmpty())args.addAll(a.subList(a.size()-like.size(),a.size()));
-   String sql=most?"SELECT app,SUM(n) FROM m WHERE "+cond+" GROUP BY app ORDER BY 2 DESC LIMIT 8":"SELECT app,txt,t FROM m WHERE "+cond+" ORDER BY "+(like.isEmpty()?"t DESC":score+" DESC,n DESC,t DESC")+" LIMIT 4";
+   if(wide==1&&!most&&like.size()>1&&!q.contains("برد")){cond+=" AND "+score+">="+((like.size()+1)/2);args.addAll(a.size(),a.subList(a.size()-like.size(),a.size()));}
+   String sql=most?"SELECT app,SUM(n) FROM m WHERE "+cond+" GROUP BY app ORDER BY 2 DESC LIMIT 8":"SELECT app,txt,t,rowid FROM m WHERE "+cond+" ORDER BY "+(like.isEmpty()?"t DESC":score+" DESC,n DESC,t DESC")+" LIMIT 4";
    StringBuilder r=new StringBuilder();
    try(Cursor c=getReadableDatabase().rawQuery(sql,(most?a:args).toArray(new String[0]))){
     List<String>keys=like.isEmpty()?new ArrayList<String>():a.subList(a.size()-like.size(),a.size());
     while(c.moveToNext()){
      if(most)r.append("▪ ").append(app(c.getString(0))).append(" — ").append(c.getInt(1)).append(" بار\n");
-     else r.append("📍 ").append(app(c.getString(0))).append("  ·  ").append(when(c.getLong(2))).append("\n").append(snip(c.getString(1),keys)).append("\n\n");
+     else r.append(when(c.getLong(2))).append(" در ").append(app(c.getString(0))).append(" دیدی:\n«").append(snip(c.getString(1),keys)).append("»\n🧾 ").append(c.getLong(3)).append("\n📱 ").append(c.getString(0)).append("\n\n");
     }}
    if(r.length()>0)return (wide>1?"در بازه‌ی بزرگ‌تر پیدا شد:\n\n":"")+r;
    if(t==null)break;

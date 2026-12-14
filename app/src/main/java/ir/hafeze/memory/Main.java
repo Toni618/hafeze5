@@ -20,6 +20,7 @@ public class Main extends Activity{
   nav=new LinearLayout(this);nav.setBackground(glass(32));nav.setPadding(dp(6),dp(6),dp(6),dp(6));
   LinearLayout.LayoutParams n=new LinearLayout.LayoutParams(-1,-2);n.setMargins(dp(16),dp(10),dp(16),dp(14));root.addView(nav,n);
   setContentView(root);show(0);shared();
+  if(getSharedPreferences("p",0).getBoolean("first",true)){getSharedPreferences("p",0).edit().putBoolean("first",false).apply();guide();}
   if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
  }
  private GradientDrawable grad(int a,int b){return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{a,b});}
@@ -42,7 +43,7 @@ public class Main extends Activity{
  }
  private boolean enabled(){String on=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);return on!=null&&on.contains(getPackageName()+"/");}
  private void home(){
-  title("حافظه دوم");boolean on=enabled(),p=Watch.paused(this);
+  title("حافظه دوم");row("📖  راهنما و آموزش",this::guide);boolean on=enabled(),p=Watch.paused(this);
   LinearLayout c=card();Orbit o=new Orbit(this);o.on=on&&!p;c.addView(o,-1,dp(220));
   TextView st=label(!on?"خاموش":p?"متوقف":"در حال به‌خاطرسپردن",18,-1);st.setGravity(17);c.addView(st);
   if(!on)row("روشن کردن",this::enable);
@@ -53,17 +54,67 @@ public class Main extends Activity{
  private void chat(){
   if(msgs.isEmpty()){title("چه چیزی یادت رفته؟");
    for(String e:new String[]{"دیروز در تلگرام چی دیدم؟","امروز بیشتر کجا بودم؟","کی بردم؟"})row(e,()->{msgs.add(new String[]{"me",e});say(Db.get(this).ask(e));});}
-  for(String[]m:msgs){boolean me=m[0].equals("me");TextView t=label(m[1],15,-1);t.setTextIsSelectable(true);t.setPadding(dp(16),dp(12),dp(16),dp(12));
-   GradientDrawable g=me?grad(0xff10b981,0xff047857):glass(22);g.setCornerRadius(dp(22));t.setBackground(g);
-   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.gravity=me?Gravity.START:Gravity.END;p.bottomMargin=dp(10);if(me)p.setMarginEnd(dp(50));else p.setMarginStart(dp(30));page.addView(t,p);
-   for(String line:m[1].split("\n")){
-    if(line.startsWith("📁 "))row("📂 باز کردن فایل",()->android.media.MediaScannerConnection.scanFile(this,new String[]{line.substring(3).trim()},null,(path,u)->runOnUiThread(()->open(u))));
-    if(line.startsWith("🔗 "))row("▶ باز کردن لینک",()->open(Uri.parse(line.substring(3).trim())));}}
+  for(int n=0;n<msgs.size();n++){String[]m=msgs.get(n);boolean me=m[0].equals("me"),last=n==msgs.size()-1;
+   if(me){bubble(m[1],true,false);continue;}
+   for(String part:m[1].split("\n\n")){
+    StringBuilder text=new StringBuilder();String link=null,file=null,id=null,pkg=null,pdf=null;
+    for(String line:part.split("\n")){
+     if(line.startsWith("🔗 "))link=line.substring(3).trim();
+     else if(line.startsWith("🧾 "))id=line.substring(3).trim();
+     else if(line.startsWith("📱 "))pkg=line.substring(3).trim();
+     else if(line.startsWith("📑 "))pdf=line.substring(3).trim();
+     else{if(line.startsWith("📁 "))file=line.substring(3).trim();text.append(text.length()>0?"\n":"").append(line);}}
+    if(text.length()>0)bubble(text.toString(),false,last);
+    final String l=link,f=file,row=id,app=pkg,page=pdf;
+    if(row!=null)action("📖  متن کامل",()->{TextView v=label(Db.get(this).text(Long.parseLong(row)),15,-1);v.setTextIsSelectable(true);v.setPadding(dp(20),dp(12),dp(20),dp(12));ScrollView x=new ScrollView(this);x.addView(v);new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog).setView(x).setPositiveButton("بستن",null).show();},row);
+    if(app!=null&&getPackageManager().getLaunchIntentForPackage(app)!=null)action("↗  باز کردن برنامه",()->startActivity(getPackageManager().getLaunchIntentForPackage(app)),app);
+    if(row!=null&&app!=null&&getPackageManager().getLaunchIntentForPackage(app)!=null)action("🎯  مرا ببر آنجا",()->goThere(app,Long.parseLong(row)),app);
+    if(page!=null){String[]z=page.split("\\|",2);action("📑  نمایش صفحه "+z[0],()->showPage(z[1],Integer.parseInt(z[0])-1),z[1]);}
+    if(l!=null)action("▶  باز کردن",()->open(Uri.parse(l)),l);
+    if(f!=null)action("📂  باز کردن فایل",()->android.media.MediaScannerConnection.scanFile(this,new String[]{f},null,(p,u)->runOnUiThread(()->{if(u!=null)open(u,f);else toast("فایل پیدا نشد؛ شاید جابه‌جا شده.");})),f);
+   }
+  }
   sv.post(()->sv.fullScroll(130));
  }
- private void open(Uri u){
-  try{Intent i=new Intent(Intent.ACTION_VIEW);if("content".equals(u.getScheme()))i.setDataAndType(u,getContentResolver().getType(u));else i.setData(u);
-   startActivity(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception e){Toast.makeText(this,"برنامه‌ای برای باز کردنش پیدا نشد",1).show();}
+ private void bubble(String s,boolean me,boolean anim){
+  TextView t=label(s,15,-1);t.setPadding(dp(16),dp(12),dp(16),dp(12));t.setTextIsSelectable(true);
+  GradientDrawable g=me?grad(0xff10b981,0xff047857):glass(22);g.setCornerRadius(dp(22));t.setBackground(g);
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.gravity=me?Gravity.START:Gravity.END;p.bottomMargin=dp(8);if(me)p.setMarginEnd(dp(50));else p.setMarginStart(dp(24));page.addView(t,p);
+  if(anim){t.setAlpha(0);t.setTranslationY(dp(24));t.animate().alpha(1).translationY(0).setDuration(350);}
+ }
+ private void action(String name,Runnable r,String copy){
+  TextView b=pill(name,r);b.setOnLongClickListener(v->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("h",copy));toast("کپی شد");return true;});
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(190),-2);p.gravity=Gravity.END;p.bottomMargin=dp(14);page.addView(b,p);
+ }
+ private void goThere(String app,long id){
+  if(Watch.self==null){toast("اول دسترسی حافظه را روشن کن.");return;}
+  String ask="";for(String[]m:msgs)if(m[0].equals("me"))ask=Db.norm(m[1]);
+  String best="",hit=null;
+  for(String part:Db.get(this).text(id).split("\n")){part=part.trim();
+   if(part.length()>best.length())best=part;
+   if(hit==null)for(String k:ask.split(" "))if(k.length()>2&&part.contains(k)){hit=part;break;}}
+  String key=hit!=null?hit:best;if(key.length()>40)key=key.substring(0,40);
+  if(key.length()<2){toast("متنی برای پیدا کردن ندارم.");return;}
+  startActivity(getPackageManager().getLaunchIntentForPackage(app));Watch.self.go(app,key);
+ }
+ private void showPage(String path,int i){
+  try(android.graphics.pdf.PdfRenderer r=new android.graphics.pdf.PdfRenderer(ParcelFileDescriptor.open(new java.io.File(path),ParcelFileDescriptor.MODE_READ_ONLY));android.graphics.pdf.PdfRenderer.Page g=r.openPage(i)){
+   Bitmap b=Bitmap.createBitmap(1240,1240*g.getHeight()/g.getWidth(),Bitmap.Config.ARGB_8888);b.eraseColor(-1);g.render(b,null,null,1);
+   ImageView v=new ImageView(this);v.setImageBitmap(b);v.setAdjustViewBounds(true);ScrollView x=new ScrollView(this);x.addView(v);new AlertDialog.Builder(this).setView(x).setPositiveButton("بستن",null).show();
+  }catch(Exception e){toast("صفحه باز نشد.");}
+ }
+ private void toast(String s){Toast.makeText(this,s,1).show();}
+ private void open(Uri u){open(u,null);}
+ private void open(Uri u,String file){
+  try{Intent i=new Intent(Intent.ACTION_VIEW);
+   if(file==null)i.setData(u);else{
+    String type=android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.substring(file.lastIndexOf('.')+1).toLowerCase());
+    i.setDataAndType(u,type==null?"*/*":type);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+   startActivity(i);}
+  catch(Exception e){toast("باز نشد: "+e.getClass().getSimpleName()+"\nبرای کپی، دکمه را نگه دار.");}
+ }
+ private void guide(){
+  new AlertDialog.Builder(this).setTitle("راهنمای استفاده").setMessage("شروع\n۱. تنظیمات ← روشن کردن دسترسی\n۲. تنظیمات ← دسترسی به فایل‌ها ← اسکن فایل‌ها\n\nچطور بپرسم\n• دیروز در تلگرام چی دیدم؟\n• ۱ یا ۲ روز پیش … (یک کلمه از آن)\n• لینک Technoblade\n• لینک یوتیوب آموزش\n• جزوه ریاضی کجاست؟\n• محتوای فایل قرارداد\n• عکس غروب کنار دریا\n• قبل از امتحان چه دیدم\n• معمولا کی درس می خوانم\n• این هفته را مقایسه کن\n• امروز بیشتر کجا بودم؟\n• یادت باشه کلید در کشو است\n• آهنگ امروز چی بود؟\n\nکلمه‌های کلیدی\nلینک · یوتیوب · فایل · جزوه · عکس · فیلم · محتوا · امروز · دیروز · هفته پیش · قبل از · بعد از · معمولا · مقایسه · بیشتر · یادت باشه\n\nدکمه شناور\nلمس: توقف · کشیدن: جابه‌جایی").setPositiveButton("فهمیدم",null).show();
  }
  private void shared(){
   String s=getIntent().getStringExtra(Intent.EXTRA_TEXT);if(s==null)return;getIntent().removeExtra(Intent.EXTRA_TEXT);
@@ -83,6 +134,7 @@ public class Main extends Activity{
   row("رفع قفل Restricted Setting",()->new AlertDialog.Builder(this).setMessage("اول یک بار گزینه‌ی خاکستری را بزن. بعد در صفحه‌ی بعدی: ⋮ ← Allow restricted settings").setPositiveButton("برو",(a,b)->startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())))).show());
   row("دسترسی به فایل‌ها",this::filesAccess);
   row("اسکن فایل‌ها",this::scan);
+  row("دسترسی نام آهنگ‌ها",()->startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
   row("پاک کردن حافظه",()->new AlertDialog.Builder(this).setMessage("همه‌چیز پاک شود؟").setPositiveButton("پاک کن",(a,b)->{SQLiteDelete();msgs.clear();show(0);}).setNegativeButton("نه",null).show());
   card().addView(label("حجم حافظه: "+getDatabasePath("mem.db").length()/1024+" KB",14,0xff9cc5b4));
  }
